@@ -527,6 +527,38 @@ providers:
         default-project: "Quarkus"  # All Zulip messages default to Quarkus
 ```
 
+### Agent Activity Provider
+
+Add `agent` under `providers` to import activity from an assistant with access
+to your email or calendar. Configure one instance for each account or
+assistant you want to use.
+
+```yaml
+providers:
+  agent:
+    enabled: true
+    instances:
+      - name: Gmail / Gemini
+        sources: [email]
+      - name: Outlook / Copilot
+        sources: [email, calendar]
+        prompt-addition: "Include release coordination and cross-team decisions."
+```
+
+Run `report` in a terminal and copy each printed prompt to the corresponding
+assistant. Answer any follow-up questions there, then paste the final JSON
+(plain or Markdown-fenced) into the terminal. Press Ctrl+D on a fresh line
+or type `END` on its own line and press Enter. Use either with no JSON to
+skip the instance. If validation fails, correct the response and paste it
+again. Imported entries go through the same grouping and report generation
+as other activities, including with `--no-ai`. Runs without an interactive
+terminal skip these instances.
+
+The prompt includes the report dates, time zone, configured project names
+and URL patterns, and activity categories. Use the optional
+`prompt-addition` on each instance for extra instructions. YAML's `|` syntax
+supports multiline additions.
+
 ### Multiple GitHub Instances
 
 You can configure multiple GitHub instances for different purposes:

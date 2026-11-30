@@ -4,6 +4,7 @@ import activityreport.config.AppConfig;
 import activityreport.model.Activity;
 import activityreport.model.ActivityProvider;
 import activityreport.providers.GitHubProvider;
+import activityreport.providers.AgentActivityProvider;
 import activityreport.providers.JiraProvider;
 import activityreport.providers.ZulipProvider;
 import activityreport.report.ActivityGroup;
@@ -153,6 +154,11 @@ public class ActivityReportCommand implements Runnable {
                     providers.add(zulipProvider);
                 }
             }
+
+            config.providers().agent().filter(AppConfig.Agent::enabled).ifPresent(agent ->
+                agent.instances().forEach(instance -> providers.add(new AgentActivityProvider(
+                    instance, config.projects().orElse(List.of()), objectMapper)))
+            );
 
             if (providers.isEmpty()) {
                 ProgressLog.error("No providers are configured and enabled.");
