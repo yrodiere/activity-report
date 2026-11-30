@@ -262,16 +262,16 @@ public class JiraProvider implements ActivityProvider {
         return new ArrayList<>(urls);
     }
 
-    private Instant findLatestUserActivity(JsonNode issue, String currentAccountId,
-                                           Instant startDate, Instant endDate) {
+    static Instant findLatestUserActivity(JsonNode issue, String currentAccountId,
+                                          Instant startDate, Instant endDate) {
         Instant latest = null;
         latest = findLatestInChangelog(issue.get("changelog"), currentAccountId, startDate, endDate, latest);
         latest = findLatestInComments(issue.get("fields").get("comment"), currentAccountId, startDate, endDate, latest);
         return latest;
     }
 
-    private Instant findLatestInChangelog(JsonNode changelog, String currentAccountId,
-                                          Instant startDate, Instant endDate, Instant latest) {
+    private static Instant findLatestInChangelog(JsonNode changelog, String currentAccountId,
+                                                 Instant startDate, Instant endDate, Instant latest) {
         if (changelog == null || changelog.get("histories") == null) {
             return latest;
         }
@@ -282,7 +282,7 @@ public class JiraProvider implements ActivityProvider {
             }
             var author = history.get("author");
             if (author != null && currentAccountId.equals(author.path("accountId").asText(null))) {
-                if (latest == null || changeDate.isAfter(latest)) {
+                if ((latest == null || changeDate.isAfter(latest)) && !hasOnlyFixVersionOrLabelChanges(history)) {
                     latest = changeDate;
                 }
             }
@@ -290,8 +290,37 @@ public class JiraProvider implements ActivityProvider {
         return latest;
     }
 
-    private Instant findLatestInComments(JsonNode commentField, String currentAccountId,
-                                          Instant startDate, Instant endDate, Instant latest) {
+    private static boolean hasOnlyFixVersionOrLabelChanges(JsonNode history) {
+        final var items = history.path("items");
+        if (!items.isArray() || items.isEmpty()) {
+            return false;
+        }
+        for (JsonNode item : items) {
+            if (!isFixVersionOrLabelChange(item)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isFixVersionOrLabelChange(JsonNode item) {
+        final String fieldId = item.path("fieldId").asText("");
+        if (!fieldId.isBlank()) {
+            return "fixVersions".equals(fieldId) || "labels".equals(fieldId);
+        }
+
+        // Older Jira changelogs may provide only the name and field type.
+        if ("custom".equalsIgnoreCase(item.path("fieldtype").asText(""))) {
+            return false;
+        }
+        return switch (item.path("field").asText("").toLowerCase(Locale.ROOT)) {
+            case "fixversions", "fix version", "fix versions", "fix version/s", "labels" -> true;
+            default -> false;
+        };
+    }
+
+    private static Instant findLatestInComments(JsonNode commentField, String currentAccountId,
+                                                Instant startDate, Instant endDate, Instant latest) {
         if (commentField == null || commentField.get("comments") == null) {
             return latest;
         }

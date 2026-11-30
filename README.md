@@ -4,7 +4,8 @@ A command-line tool that generates intelligent activity reports from multiple so
 
 ## Features
 
-- **Multiple Data Sources**: Fetch activities from GitHub, GitHub Enterprise, JIRA, and Zulip
+- **Multiple Data Sources**: Fetch activities from GitHub, GitHub Enterprise, JIRA, and Zulip.
+  Reports skip JIRA issue updates limited to fix versions, labels, or both. Comments and updates that also change another field still count.
 - **Multi-Instance Support**: Connect to multiple instances of each provider
 - **Smart Activity Grouping**: Intelligently groups related activities (issues, PRs, commits) based on shared URLs and context
 - **Project Classification**: Automatically organizes activities into project sections
