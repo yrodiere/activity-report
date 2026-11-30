@@ -28,15 +28,30 @@ import java.util.stream.Collectors;
 public class AgentActivityProvider implements ActivityProvider {
     private final AppConfig.Agent.AgentInstance instance;
     private final List<AppConfig.Project> projects;
+    private final List<String> collectedSources;
     private final ObjectReader reader;
 
-    public AgentActivityProvider(AppConfig.Agent.AgentInstance instance, List<AppConfig.Project> projects,
+    public AgentActivityProvider(AppConfig.Agent.AgentInstance instance, AppConfig config,
                                  ObjectMapper mapper) {
         this.instance = instance;
-        this.projects = projects;
+        this.projects = config.projects().orElse(List.of());
+        this.collectedSources = collectedSources(config.providers());
         this.reader = mapper.readerFor(new TypeReference<List<Entry>>() {})
             .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS,
                 DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+    }
+
+    private static List<String> collectedSources(AppConfig.Providers providers) {
+        final List<String> sources = new ArrayList<>();
+        providers.github().filter(AppConfig.Github::enabled).ifPresent(github ->
+            github.instances().forEach(instance -> sources.add(
+                "GitHub " + instance.name() + " (" + instance.url().orElse("https://api.github.com") + ")")));
+        providers.jira().filter(AppConfig.Jira::enabled).ifPresent(jira ->
+            jira.instances().forEach(instance -> sources.add(
+                "Jira " + instance.name() + " (" + instance.url() + ")")));
+        providers.zulip().filter(AppConfig.Zulip::enabled).ifPresent(zulip ->
+            zulip.instances().forEach(instance -> sources.add("Zulip (" + instance.url() + ")")));
+        return sources;
     }
 
     @Override
@@ -95,9 +110,13 @@ public class AgentActivityProvider implements ActivityProvider {
             .map(source -> source.name().toLowerCase(Locale.ROOT)).collect(Collectors.joining(" and "));
         final StringBuilder prompt = new StringBuilder(String.format(Locale.ROOT,
             "Summarize my substantive work contributions from %s, %s through %s inclusive (%s). "
-                + "Skip routine mail and merge evidence about the same outcome.%n", sources, firstDay, lastDay, zone));
+                + "Skip routine mail and emails from github.com. Merge evidence about the same outcome.%n", sources, firstDay, lastDay, zone));
         if (instance.sources().contains(AppConfig.Agent.Source.CALENDAR)) {
             prompt.append("Include events only when the evidence shows my contribution.\n");
+        }
+        if (!collectedSources.isEmpty()) {
+            prompt.append("The report already collects activity from ").append(String.join("; ", collectedSources))
+                .append(". Skip activities captured by those sources, including emails that only mirror them.\n");
         }
         if (!projects.isEmpty()) {
             prompt.append("Projects: ").append(projects.stream().map(project -> project.name()
@@ -108,7 +127,7 @@ public class AgentActivityProvider implements ActivityProvider {
         instance.promptAddition().filter(addition -> !addition.isBlank())
             .ifPresent(addition -> prompt.append(addition.strip()).append('\n'));
         return prompt.append("""
-            If a contribution, outcome, or project is unclear, ask me concise questions and wait for my answers before producing JSON.
+            If details are unclear, ask concise questions only about specific items you found. Never ask me to supply additional activities or a list of my work. If you ask a question, wait for my answer before producing JSON.
             Once clarified, return only a JSON array (or [] if none), one object per contribution:
             {"date":"YYYY-MM-DD","project":null,"category":"DISCUSS","title":"Short title","summary":"What I did and the outcome","url":null}
             Use an exact project name or null, and a direct source URL or null. Categories: CODE (implementation), REVIEW (feedback), DISCUSS (decisions/triage), CHORE (maintenance).

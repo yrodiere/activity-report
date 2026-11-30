@@ -530,8 +530,9 @@ providers:
 ### Agent Activity Provider
 
 Add `agent` under `providers` to import activity from an assistant with access
-to your email or calendar. Configure one instance for each account or
-assistant you want to use.
+to your email, calendar, or chat. Configure one instance for each account or
+assistant you want to use. The `sources` list accepts `email`, `calendar`, and
+`chat` in any combination.
 
 ```yaml
 providers:
@@ -543,6 +544,8 @@ providers:
       - name: Outlook / Copilot
         sources: [email, calendar]
         prompt-addition: "Include release coordination and cross-team decisions."
+      - name: Slack
+        sources: [chat]
 ```
 
 Run `report` in a terminal and copy each printed prompt to the corresponding
@@ -555,7 +558,9 @@ as other activities, including with `--no-ai`. Runs without an interactive
 terminal skip these instances.
 
 The prompt includes the report dates, time zone, configured project names
-and URL patterns, and activity categories. Use the optional
+and URL patterns, and activity categories. It lists enabled GitHub, Jira, and
+Zulip instances so the assistant can skip activity already covered. Follow-up
+questions are limited to items the assistant found. Use the optional
 `prompt-addition` on each instance for extra instructions. YAML's `|` syntax
 supports multiline additions.
 

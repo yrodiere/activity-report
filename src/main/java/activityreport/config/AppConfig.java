@@ -108,7 +108,7 @@ public interface AppConfig {
         }
 
         enum Source {
-            EMAIL, CALENDAR
+            EMAIL, CALENDAR, CHAT
         }
     }
 

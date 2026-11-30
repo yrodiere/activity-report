@@ -157,7 +157,7 @@ public class ActivityReportCommand implements Runnable {
 
             config.providers().agent().filter(AppConfig.Agent::enabled).ifPresent(agent ->
                 agent.instances().forEach(instance -> providers.add(new AgentActivityProvider(
-                    instance, config.projects().orElse(List.of()), objectMapper)))
+                    instance, config, objectMapper)))
             );
 
             if (providers.isEmpty()) {
