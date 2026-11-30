@@ -33,8 +33,7 @@ providers:
       # GitHub Enterprise (optional)
       # - name: "Company GitHub Enterprise"
       #   url: "https://github.company.com/api/v3"
-      #   tokens:
-      #     - "op://Work/GitHub-Enterprise/token?account=my-work-account"
+      #   use-gh-cli: true  # Use the active gh account for this host
       #   default-project: "Infrastructure"
 
   # JIRA (supports multiple instances)

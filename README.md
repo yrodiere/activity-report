@@ -175,6 +175,22 @@ NOTE: Fine-grained tokens are READ-ONLY but filter events based on token scope. 
 
 WARNING: The `repo` scope grants READ+WRITE access to all accessible repositories.
 
+**GitHub CLI browser login**
+
+Set `use-gh-cli: true` on a GitHub instance to use the active GitHub CLI account for that host. This setting takes precedence over `tokens`. The report reads the credential from `gh` at startup and uses its existing permissions. Install `gh` on the report runner’s PATH.
+
+If you already use `gh` with the instance, no additional login is needed. Otherwise, sign in once with `gh auth login --hostname github.company.com --web`, substituting your Enterprise hostname or `github.com`. If your enterprise requires short-lived credentials, use `--expiring` with a CLI and host that support it.
+
+```yaml
+providers:
+  github:
+    enabled: true
+    instances:
+      - name: "Company GitHub"
+        url: "https://github.company.com/api/v3"
+        use-gh-cli: true
+```
+
 **Multiple Tokens per Instance**
 
 If your work spans multiple organizations with private repositories, you can provide multiple tokens for a single GitHub instance. This is useful when:

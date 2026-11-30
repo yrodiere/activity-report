@@ -10,7 +10,10 @@ import io.quarkus.logging.Log;
 import org.kohsuke.github.*;
 
 import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.concurrent.TimeUnit;
 import java.util.*;
 
 /**
@@ -41,6 +44,40 @@ public class GitHubProvider implements ActivityProvider {
         return builder.build();
     }
 
+    private static String githubCliToken(String apiUrl) throws IOException {
+        URI endpoint = URI.create(apiUrl);
+        if (!"https".equalsIgnoreCase(endpoint.getScheme()) || endpoint.getHost() == null
+                || endpoint.getRawUserInfo() != null) {
+            throw new IOException("GitHub CLI authentication requires an HTTPS API URL with a hostname");
+        }
+        String host = endpoint.getRawAuthority();
+        if ("api.github.com".equalsIgnoreCase(host)) {
+            host = "github.com";
+        }
+
+        Process process = new ProcessBuilder("gh", "auth", "token", "--hostname", host)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start();
+        try (var output = process.getInputStream()) {
+            process.getOutputStream().close();
+            if (!process.waitFor(30, TimeUnit.SECONDS)) {
+                throw new IOException("Timed out waiting for gh auth token for " + host);
+            }
+            if (process.exitValue() == 0) {
+                String token = new String(output.readAllBytes(), StandardCharsets.UTF_8).strip();
+                if (!token.isEmpty()) {
+                    return token;
+                }
+            }
+            throw new IOException("No GitHub CLI token available. Run gh auth login --hostname " + host + " --web");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while retrieving GitHub CLI credentials", e);
+        } finally {
+            process.destroyForcibly();
+        }
+    }
+
     public GitHubProvider(AppConfig config, UrlExtractor urlExtractor) {
         this.instances = new ArrayList<>();
 
@@ -49,7 +86,9 @@ public class GitHubProvider implements ActivityProvider {
                 for (var instance : github.instances()) {
                     try {
                         String apiUrl = instance.url().orElse("https://api.github.com");
-                        List<String> tokens = instance.tokens().orElse(List.of());
+                        List<String> tokens = instance.useGhCli()
+                                ? List.of(githubCliToken(apiUrl))
+                                : instance.tokens().orElse(List.of());
 
                         if (tokens.isEmpty()) {
                             Log.warnf("No tokens configured for GitHub instance %s, skipping", instance.name());
