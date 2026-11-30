@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.function.Consumer;
 
 public class AgentActivityProvider implements ActivityProvider {
     private final AppConfig.Agent.AgentInstance instance;
@@ -66,6 +67,11 @@ public class AgentActivityProvider implements ActivityProvider {
 
     @Override
     public List<Activity> fetchActivities(Instant startDate, Instant endDate, UrlExtractor urlExtractor) {
+        return fetchActivities(startDate, endDate, urlExtractor, System.out::print, System.out::print);
+    }
+
+    public List<Activity> fetchActivities(Instant startDate, Instant endDate, UrlExtractor urlExtractor,
+                                          Consumer<String> showPrompt, Consumer<String> showRetry) {
         final var console = System.console();
         if (console == null || !console.isTerminal()) {
             ProgressLog.info("Skipping %s because no interactive console is available.", getName());
@@ -81,11 +87,11 @@ public class AgentActivityProvider implements ActivityProvider {
             return List.of();
         }
 
-        ProgressLog.info("Copy this prompt into %s:", getName());
-        console.printf("%n%s%n%n", prompt(firstDay, lastDay, zone));
+        final String instructions = "Paste the JSON, then press Ctrl+D on a fresh line or enter END on its own line. "
+            + "Use either with no JSON to skip.";
+        showPrompt.accept(String.format(Locale.ROOT, "Copy this prompt into %s:%n%n%s%n%n%s%n",
+            getName(), prompt(firstDay, lastDay, zone), instructions));
         while (true) {
-            console.printf("Paste the JSON, then press Ctrl+D on a fresh line or enter END on its own line. "
-                + "Use either with no JSON to skip.%n");
             final StringBuilder response = new StringBuilder();
             String line;
             while ((line = console.readLine()) != null && !line.strip().equals("END")) {
@@ -95,13 +101,15 @@ public class AgentActivityProvider implements ActivityProvider {
                 return List.of();
             }
 
+            final String error;
             try {
                 return parse(response.toString(), firstDay, lastDay, zone, urlExtractor);
             } catch (IllegalArgumentException e) {
-                ProgressLog.warn("%s", e.getMessage());
+                error = e.getMessage();
             } catch (JsonProcessingException e) {
-                ProgressLog.warn("Expected a JSON array using the fields in the prompt. Check the response and try again.");
+                error = "Expected a JSON array using the fields in the prompt. Check the response and try again.";
             }
+            showRetry.accept(String.format(Locale.ROOT, "%s%n%s%n", error, instructions));
         }
     }
 

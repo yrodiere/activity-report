@@ -555,7 +555,12 @@ or type `END` on its own line and press Enter. Use either with no JSON to
 skip the instance. If validation fails, correct the response and paste it
 again. Imported entries go through the same grouping and report generation
 as other activities, including with `--no-ai`. Runs without an interactive
-terminal skip these instances.
+terminal skip these instances. When both automated and agent providers are enabled,
+automated fetches run while you answer prompts. The split reserves at least
+one row for logs when the terminal has two or more rows. Prompts that
+are too tall for the input pane remain available in terminal scrollback.
+On a one-row terminal or a terminal without split support, logs are
+buffered while you answer. Full automated logs appear after the last prompt.
 
 The prompt includes the report dates, time zone, configured project names
 and URL patterns, and activity categories. It lists enabled GitHub, Jira, and
