@@ -3,6 +3,7 @@ package activityreport.config;
 import activityreport.config.validation.ValidAppConfig;
 import activityreport.config.validation.ValidProviderConfig;
 import io.smallrye.config.ConfigMapping;
+import io.smallrye.config.WithDefault;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -55,6 +56,7 @@ public interface AppConfig {
             @NotBlank String name();
             Optional<@URL String> url();
             Optional<List<@NotBlank String>> tokens();
+            @WithDefault("false") boolean useGhCli();
             Optional<List<@NotBlank String>> users();
             Optional<String> defaultProject();
             Optional<List<@Valid CategoryFilter>> categoryFilters();
