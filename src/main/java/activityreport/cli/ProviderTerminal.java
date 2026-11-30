@@ -3,6 +3,7 @@ package activityreport.cli;
 import org.jboss.logmanager.ExtHandler;
 import org.jboss.logmanager.handlers.ConsoleHandler;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintStream;
@@ -32,6 +33,7 @@ final class ProviderTerminal implements AutoCloseable {
     private final Path transcript;
     private final OutputStream transcriptOutput;
     private final PrintStream progress;
+    private final ByteArrayOutputStream partialLine = new ByteArrayOutputStream();
     private final Deque<String> recent = new ArrayDeque<>();
     private final List<Runnable> restoreFilters = new ArrayList<>();
     private final ScheduledExecutorService renderer = Executors.newSingleThreadScheduledExecutor(
@@ -219,13 +221,22 @@ final class ProviderTerminal implements AutoCloseable {
         } catch (IOException e) {
             transcriptIncomplete = true;
         }
-        new String(bytes, offset, length, terminal.charset()).lines().forEach(line -> {
-            if (recent.size() == LOG_HISTORY_ROWS) {
-                recent.removeFirst();
+        // A PrintStream write may split a line, even in the middle of a UTF-8 character.
+        int start = offset;
+        final int end = offset + length;
+        for (int i = start; i < end; i++) {
+            if (bytes[i] == '\n') {
+                partialLine.write(bytes, start, i - start);
+                if (recent.size() == LOG_HISTORY_ROWS) {
+                    recent.removeFirst();
+                }
+                recent.addLast(TERMINAL_CONTROLS.matcher(partialLine.toString(terminal.charset())).replaceAll(""));
+                partialLine.reset();
+                logsChanged = true;
+                start = i + 1;
             }
-            recent.addLast(TERMINAL_CONTROLS.matcher(line).replaceAll(""));
-        });
-        logsChanged = true;
+        }
+        partialLine.write(bytes, start, end - start);
     }
 
     private synchronized void refreshLogs() {
@@ -251,12 +262,16 @@ final class ProviderTerminal implements AutoCloseable {
         terminal.flush();
     }
 
-    synchronized void finishForeground() throws IOException {
+    synchronized void finishForeground() {
         restoreScreen();
         if (foreground) {
             foreground = false;
-            transcriptOutput.close();
-            Files.copy(transcript, terminal);
+            try {
+                transcriptOutput.close();
+                Files.copy(transcript, terminal);
+            } catch (IOException e) {
+                transcriptIncomplete = true;
+            }
             if (transcriptIncomplete) {
                 terminal.println("Some automated provider logs could not be buffered.");
             }
@@ -290,15 +305,16 @@ final class ProviderTerminal implements AutoCloseable {
     }
 
     @Override
-    public void close() throws IOException {
+    public void close() {
         renderer.shutdownNow();
         restoreFilters.forEach(Runnable::run);
-        Runtime.getRuntime().removeShutdownHook(shutdownHook);
+        finishForeground();
         try {
-            finishForeground();
-        } finally {
             Files.deleteIfExists(transcript);
+        } catch (IOException e) {
+            terminal.println("Could not delete the temporary provider log: " + transcript);
         }
+        Runtime.getRuntime().removeShutdownHook(shutdownHook);
     }
 
     private record Size(int rows, int columns) {}
