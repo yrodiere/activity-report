@@ -1,8 +1,12 @@
 package activityreport.util;
 
+import java.io.PrintStream;
+import java.util.concurrent.Callable;
+
 public class ProgressLog {
 
-    private static int depth = 0;
+    private static final ThreadLocal<Integer> DEPTH = ThreadLocal.withInitial(() -> 0);
+    private static final ThreadLocal<PrintStream> OUTPUT = new ThreadLocal<>();
 
     private static final boolean COLORS;
     static {
@@ -29,20 +33,39 @@ public class ProgressLog {
     }
 
     public static void indented(Block body) throws Exception {
-        depth++;
+        DEPTH.set(getDepth() + 1);
         try {
             body.run();
         } finally {
-            if (depth > 0) depth--;
+            DEPTH.set(getDepth() - 1);
         }
     }
 
+    public static <T> T withOutput(PrintStream stream, Callable<T> body) throws Exception {
+        final PrintStream previous = OUTPUT.get();
+        OUTPUT.set(stream);
+        try {
+            return body.call();
+        } finally {
+            if (previous == null) {
+                OUTPUT.remove();
+            } else {
+                OUTPUT.set(previous);
+            }
+        }
+    }
+
+    private static PrintStream output() {
+        final PrintStream stream = OUTPUT.get();
+        return stream == null ? System.out : stream;
+    }
+
     static int getDepth() {
-        return depth;
+        return DEPTH.get();
     }
 
     static void resetDepth() {
-        depth = 0;
+        DEPTH.remove();
     }
 
     static String formatLine(boolean colors, int level, String prefix, String colorCode,
@@ -58,47 +81,47 @@ public class ProgressLog {
     }
 
     public static void blank() {
-        System.out.println();
+        output().println();
     }
 
     public static void header(String message) {
         String c = COLORS ? BOLD : "";
         String r = COLORS ? RESET : "";
-        System.out.println(c + message + r);
+        output().println(c + message + r);
     }
 
     public static void section(String format, Object... args) {
-        System.out.println(formatLine(COLORS, depth, "▶", BOLD + CYAN, format, args));
+        output().println(formatLine(COLORS, getDepth(), "▶", BOLD + CYAN, format, args));
     }
 
     public static void detail(String format, Object... args) {
-        System.out.println(formatLine(COLORS, depth, "", DIM, format, args));
+        output().println(formatLine(COLORS, getDepth(), "", DIM, format, args));
     }
 
     public static void result(String format, Object... args) {
-        System.out.println(formatLine(COLORS, depth, "✓", GREEN, format, args));
+        output().println(formatLine(COLORS, getDepth(), "✓", GREEN, format, args));
     }
 
     public static void resultHighlight(String format, Object... args) {
-        System.out.println(formatLine(COLORS, depth, "✓", BOLD + GREEN, format, args));
+        output().println(formatLine(COLORS, getDepth(), "✓", BOLD + GREEN, format, args));
     }
 
     public static void info(String format, Object... args) {
-        System.out.println(formatLine(false, depth, "", "", format, args));
+        output().println(formatLine(false, getDepth(), "", "", format, args));
     }
 
     public static void warn(String format, Object... args) {
-        System.out.println(formatLine(COLORS, depth, "⚠", YELLOW, format, args));
+        output().println(formatLine(COLORS, getDepth(), "⚠", YELLOW, format, args));
     }
 
     public static void error(String format, Object... args) {
-        System.out.println(formatLine(COLORS, depth, "✗", RED, format, args));
+        output().println(formatLine(COLORS, getDepth(), "✗", RED, format, args));
     }
 
     public static void error(String message, Throwable t) {
         if (!message.isEmpty()) {
-            System.out.println(formatLine(COLORS, depth, "✗", RED, message));
+            output().println(formatLine(COLORS, getDepth(), "✗", RED, message));
         }
-        t.printStackTrace(System.out);
+        t.printStackTrace(output());
     }
 }

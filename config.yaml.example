@@ -3,6 +3,17 @@
 # See README.md for detailed setup instructions
 
 providers:
+  # agent:
+  #   enabled: true
+  #   instances:
+  #     - name: Gmail / Gemini
+  #       sources: [email]
+  #     - name: Outlook / Copilot
+  #       sources: [email, calendar]
+  #       prompt-addition: "Include release coordination."
+  #     - name: Slack
+  #       sources: [chat]
+
   # GitHub (supports multiple instances: GitHub.com and GitHub Enterprise)
   github:
     enabled: true

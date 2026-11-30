@@ -4,6 +4,7 @@ import activityreport.config.AppConfig;
 import activityreport.model.Activity;
 import activityreport.model.ActivityProvider;
 import activityreport.providers.GitHubProvider;
+import activityreport.providers.AgentActivityProvider;
 import activityreport.providers.JiraProvider;
 import activityreport.providers.ZulipProvider;
 import activityreport.report.ActivityGroup;
@@ -35,8 +36,10 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
 
 @TopCommand
 @Command(
@@ -127,56 +130,14 @@ public class ActivityReportCommand implements Runnable {
                      formatter.format(startDate), formatter.format(endDate));
             ProgressLog.blank();
 
-            // Initialize URL extractor (providers will register their patterns)
-            UrlExtractor urlExtractor = new UrlExtractor();
-
-            // Initialize providers
-            List<ActivityProvider> providers = new ArrayList<>();
-
-            if (config.providers().github().map(g -> g.enabled()).orElse(false)) {
-                var githubProvider = new GitHubProvider(config, urlExtractor);
-                if (githubProvider.isConfigured()) {
-                    providers.add(githubProvider);
-                }
-            }
-
-            if (config.providers().jira().map(j -> j.enabled()).orElse(false)) {
-                var jiraProvider = new JiraProvider(config, urlExtractor);
-                if (jiraProvider.isConfigured()) {
-                    providers.add(jiraProvider);
-                }
-            }
-
-            if (config.providers().zulip().map(z -> z.enabled()).orElse(false)) {
-                var zulipProvider = new ZulipProvider(config, urlExtractor);
-                if (zulipProvider.isConfigured()) {
-                    providers.add(zulipProvider);
-                }
-            }
-
-            if (providers.isEmpty()) {
+            final FetchResult fetched = fetchActivities(startDate, endDate);
+            if (fetched == null) {
                 ProgressLog.error("No providers are configured and enabled.");
                 System.exit(1);
                 return;
             }
-
-            // Fetch activities from all providers
-            List<Activity> allActivities = new ArrayList<>();
-            List<String> errors = new ArrayList<>();
-
-            for (ActivityProvider provider : providers) {
-                ProgressLog.section("Fetching from %s...", provider.getName());
-                try {
-                    int before = allActivities.size();
-                    ProgressLog.indented(() ->
-                        allActivities.addAll(provider.fetchActivities(startDate, endDate, urlExtractor))
-                    );
-                    ProgressLog.result("Found %d activities", allActivities.size() - before);
-                } catch (Exception e) {
-                    ProgressLog.error("%s", e.getMessage());
-                    errors.add(provider.getName() + ": " + e.getMessage());
-                }
-            }
+            final List<Activity> allActivities = fetched.activities();
+            final List<String> errors = fetched.errors();
 
             ProgressLog.blank();
             ProgressLog.resultHighlight("Total: %d activities", allActivities.size());
@@ -286,6 +247,115 @@ public class ActivityReportCommand implements Runnable {
             ProgressLog.error("%s", e.getMessage());
             ProgressLog.error("", e);
             System.exit(1);
+        }
+    }
+
+    private List<ActivityProvider> automatedProviders(UrlExtractor urlExtractor) {
+        final List<ActivityProvider> providers = new ArrayList<>();
+        if (config.providers().github().map(g -> g.enabled()).orElse(false)) {
+            var githubProvider = new GitHubProvider(config, urlExtractor);
+            if (githubProvider.isConfigured()) {
+                providers.add(githubProvider);
+            }
+        }
+
+        if (config.providers().jira().map(j -> j.enabled()).orElse(false)) {
+            var jiraProvider = new JiraProvider(config, urlExtractor);
+            if (jiraProvider.isConfigured()) {
+                providers.add(jiraProvider);
+            }
+        }
+
+        if (config.providers().zulip().map(z -> z.enabled()).orElse(false)) {
+            var zulipProvider = new ZulipProvider(config, urlExtractor);
+            if (zulipProvider.isConfigured()) {
+                providers.add(zulipProvider);
+            }
+        }
+
+        return providers;
+    }
+
+    private FetchResult fetchActivities(Instant start, Instant end) throws Exception {
+        final List<AgentActivityProvider> agents = config.providers().agent()
+            .filter(AppConfig.Agent::enabled)
+            .map(agent -> agent.instances().stream()
+                .map(instance -> new AgentActivityProvider(instance, config, objectMapper)).toList())
+            .orElse(List.of());
+        final boolean hasAutomatedProviders = config.providers().github().map(AppConfig.Github::enabled).orElse(false)
+            || config.providers().jira().map(AppConfig.Jira::enabled).orElse(false)
+            || config.providers().zulip().map(AppConfig.Zulip::enabled).orElse(false);
+        final var console = System.console();
+        final UrlExtractor urlExtractor = new UrlExtractor();
+        if (!hasAutomatedProviders || agents.isEmpty() || console == null || !console.isTerminal()) {
+            return fetchSequentially(agents, start, end, urlExtractor);
+        }
+
+        final ProviderTerminal terminal;
+        try {
+            terminal = new ProviderTerminal();
+        } catch (IOException e) {
+            ProgressLog.warn("Could not buffer automated provider logs. Fetching providers sequentially.");
+            return fetchSequentially(agents, start, end, urlExtractor);
+        }
+
+        try (terminal; final var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            final var background = executor.submit(() -> ProgressLog.withOutput(terminal.progress(),
+                () -> collect(automatedProviders(urlExtractor), start, end, urlExtractor, null)));
+            try {
+                final FetchResult agentResult = collect(agents, start, end, new UrlExtractor(), terminal);
+                terminal.finishForeground();
+                final FetchResult result = background.get();
+
+                // Automated providers register cross-source URL patterns during initialization.
+                for (Activity activity : agentResult.activities()) {
+                    final var urls = new LinkedHashSet<String>();
+                    urlExtractor.extractExternalUrls(activity.description(), urls);
+                    activity.contentUrls().addAll(urls);
+                }
+
+                result.activities().addAll(agentResult.activities());
+                result.errors().addAll(agentResult.errors());
+                return result;
+            } finally {
+                background.cancel(true);
+            }
+        }
+    }
+
+    private FetchResult fetchSequentially(List<AgentActivityProvider> agents, Instant start, Instant end,
+                                         UrlExtractor urlExtractor) {
+        final List<ActivityProvider> providers = automatedProviders(urlExtractor);
+        providers.addAll(agents);
+        return providers.isEmpty() ? null : collect(providers, start, end, urlExtractor, null);
+    }
+
+    private FetchResult collect(List<? extends ActivityProvider> providers, Instant start, Instant end,
+                                UrlExtractor urlExtractor, ProviderTerminal terminal) {
+        final FetchResult result = new FetchResult();
+        for (ActivityProvider provider : providers) {
+            ProgressLog.section("Fetching from %s...", provider.getName());
+            try {
+                final int before = result.activities().size();
+                ProgressLog.indented(() -> {
+                    if (terminal != null && provider instanceof AgentActivityProvider agent) {
+                        result.activities().addAll(agent.fetchActivities(start, end, urlExtractor, terminal::showPrompt, terminal::showRetry));
+                    } else {
+                        result.activities().addAll(provider.fetchActivities(start, end, urlExtractor));
+                    }
+                });
+                ProgressLog.result("Found %d activities", result.activities().size() - before);
+            } catch (Exception e) {
+                ProgressLog.error("%s", e.getMessage());
+                result.errors().add(provider.getName() + ": " + e.getMessage());
+            }
+        }
+        return result;
+    }
+
+    private record FetchResult(List<Activity> activities, List<String> errors) {
+        FetchResult() {
+            this(new ArrayList<>(), new ArrayList<>());
         }
     }
 

@@ -527,6 +527,48 @@ providers:
         default-project: "Quarkus"  # All Zulip messages default to Quarkus
 ```
 
+### Agent Activity Provider
+
+Add `agent` under `providers` to import activity from an assistant with access
+to your email, calendar, or chat. Configure one instance for each account or
+assistant you want to use. The `sources` list accepts `email`, `calendar`, and
+`chat` in any combination.
+
+```yaml
+providers:
+  agent:
+    enabled: true
+    instances:
+      - name: Gmail / Gemini
+        sources: [email]
+      - name: Outlook / Copilot
+        sources: [email, calendar]
+        prompt-addition: "Include release coordination and cross-team decisions."
+      - name: Slack
+        sources: [chat]
+```
+
+Run `report` in a terminal and copy each printed prompt to the corresponding
+assistant. Answer any follow-up questions there, then paste the final JSON
+(plain or Markdown-fenced) into the terminal. Press Ctrl+D on a fresh line
+or type `END` on its own line and press Enter. Use either with no JSON to
+skip the instance. If validation fails, correct the response and paste it
+again. Imported entries go through the same grouping and report generation
+as other activities, including with `--no-ai`. Runs without an interactive
+terminal skip these instances. When both automated and agent providers are enabled,
+automated fetches run while you answer prompts. The split reserves at least
+one row for logs when the terminal has two or more rows. Prompts that
+are too tall for the input pane remain available in terminal scrollback.
+On a one-row terminal or a terminal without split support, logs are
+buffered while you answer. Full automated logs appear after the last prompt.
+
+The prompt includes the report dates, time zone, configured project names
+and URL patterns, and activity categories. It lists enabled GitHub, Jira, and
+Zulip instances so the assistant can skip activity already covered. Follow-up
+questions are limited to items the assistant found. Use the optional
+`prompt-addition` on each instance for extra instructions. YAML's `|` syntax
+supports multiline additions.
+
 ### Multiple GitHub Instances
 
 You can configure multiple GitHub instances for different purposes:

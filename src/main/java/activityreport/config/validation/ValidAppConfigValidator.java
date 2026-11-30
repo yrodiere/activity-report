@@ -23,12 +23,13 @@ public class ValidAppConfigValidator implements ConstraintValidator<ValidAppConf
         boolean hasEnabledProvider =
                 config.providers().github().map(g -> g.enabled()).orElse(false) ||
                 config.providers().jira().map(j -> j.enabled()).orElse(false) ||
-                config.providers().zulip().map(z -> z.enabled()).orElse(false);
+                config.providers().zulip().map(z -> z.enabled()).orElse(false) ||
+                config.providers().agent().map(a -> a.enabled()).orElse(false);
 
         if (!hasEnabledProvider) {
             context.disableDefaultConstraintViolation();
             context.buildConstraintViolationWithTemplate(
-                    "At least one provider must be enabled (github, jira, or zulip)")
+                    "At least one provider must be enabled (github, jira, zulip, or agent)")
                     .addConstraintViolation();
             return false;
         }

@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotEmpty;
 import org.hibernate.validator.constraints.URL;
 
 import java.util.List;
@@ -37,6 +38,7 @@ public interface AppConfig {
         Optional<@Valid Github> github();
         Optional<@Valid Jira> jira();
         Optional<@Valid Zulip> zulip();
+        Optional<@Valid Agent> agent();
     }
 
     interface ProviderConfig {
@@ -91,6 +93,22 @@ public interface AppConfig {
             @NotBlank @Email String email();
             @NotBlank @io.smallrye.config.WithName("api_key") String apiKey();
             Optional<String> defaultProject();
+        }
+    }
+
+    @ValidProviderConfig
+    interface Agent extends ProviderConfig {
+        boolean enabled();
+        @NotNull List<@Valid AgentInstance> instances();
+
+        interface AgentInstance {
+            @NotBlank String name();
+            @NotEmpty List<Source> sources();
+            Optional<String> promptAddition();
+        }
+
+        enum Source {
+            EMAIL, CALENDAR, CHAT
         }
     }
 
