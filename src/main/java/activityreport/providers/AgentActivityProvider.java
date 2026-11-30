@@ -112,7 +112,11 @@ public class AgentActivityProvider implements ActivityProvider {
             "Summarize my substantive work contributions from %s, %s through %s inclusive (%s). "
                 + "Skip routine mail and emails from github.com. Merge evidence about the same outcome.%n", sources, firstDay, lastDay, zone));
         if (instance.sources().contains(AppConfig.Agent.Source.CALENDAR)) {
-            prompt.append("Include events only when the evidence shows my contribution.\n");
+            prompt.append("""
+                Review calendar events even when you only have a title, attendee list, or partial transcript.
+                Include events with clear evidence of my contribution. Exclude events with clear evidence I did not contribute.
+                For each potentially relevant event where my contribution is unclear, identify it by title and date, ask what I contributed, and wait for my answer before producing JSON.
+                """);
         }
         if (!collectedSources.isEmpty()) {
             prompt.append("The report already collects activity from ").append(String.join("; ", collectedSources))
