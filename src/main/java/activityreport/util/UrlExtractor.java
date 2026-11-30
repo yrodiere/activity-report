@@ -1,5 +1,6 @@
 package activityreport.util;
 
+import java.net.URI;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -21,8 +22,7 @@ public class UrlExtractor {
      * Supports both GitHub.com and GitHub Enterprise.
      */
     public void registerGitHubInstance(String apiUrl, String name) {
-        String baseUrl = convertGitHubApiUrlToBaseUrl(apiUrl);
-        String escapedHost = Pattern.quote(extractHost(baseUrl));
+        String escapedHost = Pattern.quote(githubWebHost(URI.create(apiUrl)));
         Pattern pattern = Pattern.compile(
             "https://" + escapedHost + "/[\\w.-]+/[\\w.-]+/pull/\\d+"
         );
@@ -109,18 +109,14 @@ public class UrlExtractor {
         }
     }
 
-    /**
-     * Convert GitHub API URL to base URL.
-     * Examples:
-     * - https://api.github.com → https://github.com
-     * - https://github.company.com/api/v3 → https://github.company.com
-     */
-    private String convertGitHubApiUrlToBaseUrl(String apiUrl) {
-        if (apiUrl.equals("https://api.github.com")) {
-            return "https://github.com";
+    /** Derive the web hostname (including an explicit port) from a GitHub API endpoint. */
+    public static String githubWebHost(URI endpoint) {
+        String host = Objects.requireNonNull(endpoint.getHost(), "GitHub API URL must have a hostname")
+                .toLowerCase(Locale.ROOT);
+        if (host.startsWith("api.")) {
+            host = host.substring("api.".length());
         }
-        // For GitHub Enterprise, remove /api/v3 suffix if present
-        return apiUrl.replaceAll("/api(/v3)?$", "");
+        return endpoint.getPort() == -1 ? host : host + ":" + endpoint.getPort();
     }
 
     /**

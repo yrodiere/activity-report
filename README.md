@@ -177,7 +177,7 @@ WARNING: The `repo` scope grants READ+WRITE access to all accessible repositorie
 
 **GitHub CLI browser login**
 
-Set `use-gh-cli: true` on a GitHub instance to use the active GitHub CLI account for that host. This setting takes precedence over `tokens`. The report reads the credential from `gh` at startup and uses its existing permissions. Install `gh` on the report runner’s PATH.
+Set `use-gh-cli: true` on a GitHub instance to use the active GitHub CLI account for that host. This setting takes precedence over `tokens`. The report reads the credential from `gh` at startup and uses its existing permissions. For an API URL such as `https://api.github.company.com/api/v3`, the CLI login host is `github.company.com`. Install `gh` on the report runner’s PATH.
 
 If you already use `gh` with the instance, no additional login is needed. Otherwise, sign in once with `gh auth login --hostname github.company.com --web`, substituting your Enterprise hostname or `github.com`. If your enterprise requires short-lived credentials, use `--expiring` with a CLI and host that support it.
 

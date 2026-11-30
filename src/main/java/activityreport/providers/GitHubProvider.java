@@ -50,10 +50,7 @@ public class GitHubProvider implements ActivityProvider {
                 || endpoint.getRawUserInfo() != null) {
             throw new IOException("GitHub CLI authentication requires an HTTPS API URL with a hostname");
         }
-        String host = endpoint.getRawAuthority();
-        if ("api.github.com".equalsIgnoreCase(host)) {
-            host = "github.com";
-        }
+        String host = UrlExtractor.githubWebHost(endpoint);
 
         Process process = new ProcessBuilder("gh", "auth", "token", "--hostname", host)
                 .redirectError(ProcessBuilder.Redirect.DISCARD)

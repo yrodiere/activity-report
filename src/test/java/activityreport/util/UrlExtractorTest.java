@@ -37,6 +37,18 @@ class UrlExtractorTest {
     }
 
     @Test
+    void testExtractGitHubEnterprisePRsWithApiSubdomain() {
+        UrlExtractor extractor = new UrlExtractor();
+        extractor.registerGitHubInstance("https://API.github.api.example:8443/api/v3", "Company GHE");
+
+        String url = "https://github.api.example:8443/team/project/pull/789";
+        Set<String> urls = new HashSet<>();
+        extractor.extractExternalUrls(url, urls);
+
+        assertThat(urls).containsExactly(url);
+    }
+
+    @Test
     void testExtractGitHubPRsStripsFragments() {
         UrlExtractor extractor = new UrlExtractor();
         extractor.registerGitHubInstance("https://api.github.com", "GitHub.com");
